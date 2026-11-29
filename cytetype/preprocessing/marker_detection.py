@@ -78,9 +78,10 @@ def _accumulate_group_stats(
             if sum_ is not None:
                 sum_ += np.asarray((ind @ chunk).toarray(), dtype=np.float64)
             if sum_sq_ is not None:
-                sum_sq_ += np.asarray(
-                    (ind @ chunk.multiply(chunk)).toarray(), dtype=np.float64
-                )
+                chunk_sq = chunk.astype(np.float64, copy=True)
+                chunk_sq.sum_duplicates()
+                chunk_sq.data **= 2
+                sum_sq_ += np.asarray((ind @ chunk_sq).toarray(), dtype=np.float64)
             if nnz_ is not None:
                 binary = chunk.copy()
                 binary.eliminate_zeros()
@@ -229,12 +230,12 @@ def rank_genes_groups_backed(
         nr = n_cells - ng
 
         mean_g = sum_[g_idx] / ng
-        var_g = (sum_sq_[g_idx] - sum_[g_idx] ** 2 / ng) / (ng - 1)
+        var_g = np.maximum((sum_sq_[g_idx] - sum_[g_idx] ** 2 / ng) / (ng - 1), 0.0)
 
         sum_rest = total_sum - sum_[g_idx]
         sum_sq_rest = total_sum_sq - sum_sq_[g_idx]
         mean_r = sum_rest / nr
-        var_r = (sum_sq_rest - sum_rest**2 / nr) / (nr - 1)
+        var_r = np.maximum((sum_sq_rest - sum_rest**2 / nr) / (nr - 1), 0.0)
 
         with np.errstate(invalid="ignore"):
             scores, pvals = ttest_ind_from_stats(
