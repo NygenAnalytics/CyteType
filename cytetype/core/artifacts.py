@@ -524,7 +524,7 @@ def _is_duckdb_database(path: Path) -> bool:
 def save_obs_duckdb(
     out_file: str,
     obs_df: pd.DataFrame,
-    obsm_coordinates: np.ndarray | None = None,
+    obsm_coordinates: np.ndarray | pd.DataFrame | None = None,
     coordinates_key: str | None = None,
     table_name: str = "obs",
     threads: int = 4,
@@ -560,8 +560,12 @@ def save_obs_duckdb(
                 col1 = f"__vis_coordinates_{coordinates_key}_1"
                 col2 = f"__vis_coordinates_{coordinates_key}_2"
                 added_cols = [col1, col2]
-                obs_df[col1] = obsm_coordinates[:, 0]
-                obs_df[col2] = obsm_coordinates[:, 1]
+                if isinstance(obsm_coordinates, pd.DataFrame):
+                    obs_df[col1] = obsm_coordinates.iloc[:, 0].to_numpy()
+                    obs_df[col2] = obsm_coordinates.iloc[:, 1].to_numpy()
+                else:
+                    obs_df[col1] = obsm_coordinates[:, 0]
+                    obs_df[col2] = obsm_coordinates[:, 1]
 
             dd_config: dict[str, Any] = {
                 "threads": threads,

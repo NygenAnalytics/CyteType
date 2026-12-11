@@ -130,18 +130,22 @@ def extract_visualization_coordinates(
 
     coordinates = adata.obsm[coordinates_key]
 
-    # Take only the first 2 dimensions for visualization
     if coordinates.shape[1] > 2:
-        coordinates = coordinates[:, :2]
         logger.info(
             f"Using first 2 dimensions of '{coordinates_key}' for visualization."
         )
+    if isinstance(coordinates, pd.DataFrame):
+        x = coordinates.iloc[:, 0].to_numpy()
+        y = coordinates.iloc[:, 1].to_numpy()
+    else:
+        x = coordinates[:, 0]
+        y = coordinates[:, 1]
 
     # Create DataFrame with coordinates and group labels
     coord_df = pd.DataFrame(
         {
-            "x": coordinates[:, 0],
-            "y": coordinates[:, 1],
+            "x": x,
+            "y": y,
             "group": adata.obs[group_key].values,
         }
     )

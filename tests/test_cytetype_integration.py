@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import anndata
 import duckdb
 import numpy as np
+import pandas as pd
 import pytest
 import scanpy as sc
 from pydantic import ValidationError
@@ -1532,6 +1533,45 @@ def test_cytetype_get_results_reads_saved_credentials_each_time(
         "first_key",
         "second_key",
     ]
+
+
+@pytest.mark.parametrize("dataframe", [False, True], ids=["ndarray", "dataframe"])
+def test_cytetype_exports_first_two_embedding_columns(
+    mock_adata: anndata.AnnData,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataframe: bool,
+) -> None:
+    monkeypatch.setattr("cytetype.main.save_obs_duckdb_file", save_obs_duckdb)
+    coordinates = np.arange(mock_adata.n_obs * 3, dtype=float).reshape(-1, 3)
+    mock_adata.obsm["X_umap"] = (
+        pd.DataFrame(coordinates, index=mock_adata.obs_names, columns=[2, 0, 1])
+        if dataframe
+        else coordinates
+    )
+    obs_path = tmp_path / "obs.duckdb"
+
+    ct = CyteType(mock_adata, group_key="leiden", obs_duckdb_path=str(obs_path))
+
+    expected = [
+        (x, y, group)
+        for (x, y), group in zip(
+            coordinates[:, :2].tolist(), mock_adata.obs["leiden"], strict=True
+        )
+    ]
+    report = ct.visualization_data
+    sampled = sorted(
+        (x, y, group)
+        for (x, y), group in zip(report["coordinates"], report["clusters"], strict=True)
+    )
+    assert sampled == expected
+    assert ct._artifact_build_errors == []
+    with duckdb.connect(str(obs_path), read_only=True) as con:
+        stored = con.execute(
+            'SELECT "__vis_coordinates_X_umap_1", "__vis_coordinates_X_umap_2", '
+            'leiden FROM obs ORDER BY "__vis_coordinates_X_umap_1"'
+        ).fetchall()
+    assert stored == expected
 
 
 def test_cytetype_obs_artifact_builds_when_temp_directory_cannot_be_created(
